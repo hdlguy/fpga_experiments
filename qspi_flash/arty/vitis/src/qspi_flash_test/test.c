@@ -11,9 +11,9 @@
 #include <stdlib.h>
 #include "fpga.h"
 
-#define SPI_DEVICE_ID	XPAR_SPI_0_DEVICE_ID
-#define INTC_DEVICE_ID	XPAR_INTC_0_DEVICE_ID
-#define SPI_INTR_ID		XPAR_INTC_0_SPI_0_VEC_ID
+// #define SPI_DEVICE_ID	XPAR_SPI_0_DEVICE_ID
+// #define INTC_DEVICE_ID	XPAR_INTC_0_DEVICE_ID
+// #define SPI_INTR_ID		XPAR_INTC_0_SPI_0_VEC_ID
 
 #define INTC		    static XIntc
 #define INTC_HANDLER	XIntc_InterruptHandler
@@ -80,7 +80,7 @@ static int SetupInterruptSystem(XSpi *SpiPtr);
 static XSpi Spi;
 INTC InterruptController;
 
-volatile static int TransferInProgress;
+static volatile int TransferInProgress;
 
 static int ErrorCount;
 
@@ -97,7 +97,7 @@ int main(void)
 	/////////////////////// Setup ///////////////////////////////
 
 	// Initialize the SPI driver so that it's ready to use, specify the device ID that is generated in xparameters.h.
-	ConfigPtr = XSpi_LookupConfig(SPI_DEVICE_ID);
+	ConfigPtr = XSpi_LookupConfig(XPAR_XSPI_0_BASEADDR);
 	if (ConfigPtr == NULL) {
 		return XST_DEVICE_NOT_FOUND;
 	}
@@ -135,16 +135,16 @@ int main(void)
 	// Specify address in the Quad Serial Flash for the Erase/Write/Read operations.
 	Address = FLASH_TEST_ADDRESS;
 	
-	uint32_t* regptr = (uint32_t *)REG_BASEADDR;
+	uint32_t* regptr = (uint32_t *)XPAR_XBRAM_1_BASEADDR;
 
 	xil_printf("\r\n**** qspi_flash_test ****\r\n");
-	xil_printf("FPGA_ID = 0x%08x, FPGA_VERSION = 0x%08x\r\n", regptr[FPGA_VERSION], regptr[FPGA_VERSION]);
+	xil_printf("FPGA_ID = 0x%08x, FPGA_VERSION = 0x%08x\r\n", regptr[FPGA_ID], regptr[FPGA_VERSION]);
 
 	///////////////////////// Read ID /////////////////////
 
 	xil_printf("** ID Bytes\r\n");
 
-	int num_id_bytes = 24;
+	u32 num_id_bytes = 24;
 
 	/* Clear the read Buffer. */
 	for (Index = 0; Index < num_id_bytes; Index++) ReadBuffer[Index] = 0x0;
@@ -153,8 +153,8 @@ int main(void)
 	if (Status != XST_SUCCESS) {
 		return XST_FAILURE;
 	}
+	for (u32 i=0; i<num_id_bytes; i++) { xil_printf("%02x ", ReadBuffer[i]); } xil_printf("\r\n");
 
-	for (int i=0; i<num_id_bytes; i++) { xil_printf("%02x ", ReadBuffer[i]); } xil_printf("\r\n");
 	u32 flashtype = 0;
     if (ReadBuffer[1] == 0x20) { xil_printf("flash = Micron\r\n"); flashtype=1; }
     if (ReadBuffer[1] == 0x01) { xil_printf("flash = Spansion\r\n"); flashtype=2; }
@@ -711,6 +711,9 @@ void SpiHandler(void *CallBackRef, u32 StatusEvent, unsigned int ByteCount)
 	 */
 	TransferInProgress = FALSE;
 
+    // to make compiler shut up about unused arguments
+    if ((ByteCount==0) && (CallBackRef==NULL)) TransferInProgress = FALSE;
+
 	/*
 	 * If the event was not transfer done, then track it as an error.
 	 */
@@ -746,7 +749,7 @@ static int SetupInterruptSystem(XSpi *SpiPtr)
 	 * it's ready to use, specify the device ID that is generated in
 	 * xparameters.h
 	 */
-	Status = XIntc_Initialize(&InterruptController, INTC_DEVICE_ID);
+	Status = XIntc_Initialize(&InterruptController, XPAR_XINTC_0_BASEADDR);
 	if (Status != XST_SUCCESS) {
 		return XST_FAILURE;
 	}
@@ -756,10 +759,7 @@ static int SetupInterruptSystem(XSpi *SpiPtr)
 	 * interrupt for the device occurs, the device driver handler
 	 * performs the specific interrupt processing for the device
 	 */
-	Status = XIntc_Connect(&InterruptController,
-			       SPI_INTR_ID,
-			       (XInterruptHandler)XSpi_InterruptHandler,
-			       (void *)SpiPtr);
+	Status = XIntc_Connect(&InterruptController, XPAR_FABRIC_AXI_QUAD_SPI_0_INTR, (XInterruptHandler)XSpi_InterruptHandler, (void *)SpiPtr);
 	if (Status != XST_SUCCESS) {
 		return XST_FAILURE;
 	}
@@ -777,8 +777,7 @@ static int SetupInterruptSystem(XSpi *SpiPtr)
 	/*
 	 * Enable the interrupt for the SPI.
 	 */
-	XIntc_Enable(&InterruptController, SPI_INTR_ID);
-
+	XIntc_Enable(&InterruptController, XPAR_FABRIC_AXI_QUAD_SPI_0_INTR);
 
 
 	/*

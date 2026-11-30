@@ -1,7 +1,6 @@
 //
 // fpga.h
 //
-#define 	REG_BASEADDR 		XPAR_M_AXI_BASEADDR
 
 // define AXI registers
 #define     Nreg                16  // number of 32 bit AXI registers
